@@ -9,6 +9,9 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Carga los usuarios para Spring Security a partir del email.
+ */
 @Service
 public class CustomUserDetailsService implements UserDetailsService {
     private final UserRepository _userRepository;
@@ -17,6 +20,14 @@ public class CustomUserDetailsService implements UserDetailsService {
         _userRepository = userRepository;
     }
 
+    /**
+     * Busca el usuario por email y arma sus autoridades ({@code ROLE_<NOMBRE>}),
+     * estado de suspensión y si completó el perfil.
+     *
+     * @param email email del usuario
+     * @return detalles del usuario
+     * @throws UsernameNotFoundException si no existe
+     */
     @Override
     @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {

@@ -18,10 +18,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.inOrder;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.Optional;
 import java.util.stream.LongStream;
 
@@ -34,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.InOrder;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.prestape.config.ReportProperties;
@@ -95,6 +98,8 @@ class LoanServiceTest {
 
         lenient().when(userRepository.findById(ADMIN_ID)).thenReturn(Optional.of(admin));
         lenient().when(userRepository.findById(STUDENT_ID)).thenReturn(Optional.of(student));
+        lenient().when(userRepository.lockById(ADMIN_ID)).thenReturn(Optional.of(admin));
+        lenient().when(userRepository.lockById(STUDENT_ID)).thenReturn(Optional.of(student));
         lenient().when(settingsService.loanRules()).thenReturn(defaultRules());
         lenient().when(settingsService.tolerance()).thenReturn(Duration.ofMinutes(45));
         lenient().when(settingsService.limitFor(admin)).thenReturn(Optional.empty());
@@ -174,6 +179,35 @@ class LoanServiceTest {
         }
 
         @Test
+        @DisplayName("RNF-F04 · Bloquea los equipos sueltos y del kit en orden antes de validar")
+        void locksEquipmentsBeforeValidating() {
+            Kit kit = kit(5L, availableEquipment(2L), availableEquipment(4L));
+            when(kitRepository.findEquipmentIds(5L)).thenReturn(List.of(4L, 2L));
+            when(kitRepository.findById(5L)).thenReturn(Optional.of(kit));
+            when(equipmentRepository.findAllById(any())).thenReturn(List.of(availableEquipment(3L)));
+
+            loanService.create(request(null, List.of(3L), 5L, hoursFromNow(3), hoursFromNow(24)), studentPrincipal);
+
+            InOrder order = inOrder(userRepository, equipmentRepository);
+            order.verify(userRepository).lockById(STUDENT_ID);
+            order.verify(equipmentRepository).lockAllById(new TreeSet<>(List.of(2L, 3L, 4L)));
+            order.verify(equipmentRepository).findAllById(any());
+        }
+
+        @Test
+        @DisplayName("IDOR · Un estudiante no puede registrar un préstamo a nombre de otro")
+        void studentCannotCreateLoanForOthers() {
+            when(equipmentRepository.findAllById(any())).thenReturn(List.of(availableEquipment(1L)));
+            CreateLoanRequest request = request(OTHER_STUDENT_ID, List.of(1L), null, hoursFromNow(3), hoursFromNow(24));
+
+            loanService.create(request, studentPrincipal);
+
+            Loan saved = captureSavedLoan();
+            assertThat(saved.getRequester()).isEqualTo(student);
+            assertThat(saved.getRequester().getId()).isNotEqualTo(OTHER_STUDENT_ID);
+        }
+
+        @Test
         @DisplayName("Exige la anticipación mínima a los estudiantes")
         void requiresMinimumAdvance() {
             Instant pickupAt = Instant.now().plus(Duration.ofMinutes(30));
@@ -198,6 +232,17 @@ class LoanServiceTest {
             assertThatThrownBy(() -> loanService.cancel(100L, studentPrincipal))
                     .isInstanceOf(ResourceNotFoundException.class);
             assertThat(loan.getStatus()).isEqualTo(LoanStatus.PENDING_PICKUP);
+        }
+
+        @Test
+        @DisplayName("Control positivo: el solicitante sí puede cancelar su propio préstamo")
+        void ownerCanCancelOwnLoan() {
+            Loan loan = loan(101L, student, LoanStatus.PENDING_PICKUP);
+            when(loanRepository.findById(101L)).thenReturn(Optional.of(loan));
+
+            loanService.cancel(101L, studentPrincipal);
+
+            assertThat(loan.getStatus()).isEqualTo(LoanStatus.CANCELLED);
         }
     }
 

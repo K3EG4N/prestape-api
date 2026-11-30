@@ -19,6 +19,12 @@ import com.prestape.service.EquipmentService;
 
 import jakarta.validation.Valid;
 
+/**
+ * Inventario de equipos ({@code /api/equipments}).
+ *
+ * <p>Cualquier usuario autenticado puede consultar; crear, editar, eliminar y exportar
+ * requiere {@code ADMIN} o {@code SUPERVISOR}.</p>
+ */
 @RestController
 @RequestMapping("/api/equipments")
 public class EquipmentController {
@@ -31,6 +37,13 @@ public class EquipmentController {
         this.equipmentExcelReport = equipmentExcelReport;
     }
 
+    /**
+     * Lista los equipos paginados con filtros de búsqueda, categoría, condición y disponibilidad.
+     *
+     * @param pagination página (desde 1), tamaño y texto de búsqueda
+     * @param filter filtros opcionales
+     * @return página de equipos
+     */
     @GetMapping
     public ApiResponse<PageResponse<EquipmentListResponse>> list(
             @Valid @ModelAttribute PaginationRequest pagination,
@@ -38,6 +51,13 @@ public class EquipmentController {
         return ApiResponse.ok(equipmentService.list(pagination, filter));
     }
 
+    /**
+     * Exporta los equipos filtrados a Excel (XLSX). Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param search texto de búsqueda opcional
+     * @param filter filtros opcionales
+     * @return archivo XLSX; falla si supera el máximo de filas configurado ({@code REPORT_MAX_ROWS})
+     */
     @GetMapping("/export")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ResponseEntity<byte[]> export(
@@ -46,11 +66,23 @@ public class EquipmentController {
         return equipmentExcelReport.generate(equipmentService.listForExport(search, filter)).toResponse();
     }
 
+    /**
+     * Devuelve los equipos que se pueden asignar a un kit, es decir, los que no
+     * pertenecen a otro kit.
+     *
+     * @param kitId kit que se está editando; sus propios equipos también se incluyen
+     * @return pares id/etiqueta
+     */
     @GetMapping("/options")
     public ApiResponse<List<SelectOption>> options(@RequestParam(required = false) Long kitId) {
         return ApiResponse.ok(equipmentService.options(kitId));
     }
 
+    /**
+     * Registra un equipo con código autogenerado. Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param request datos del equipo; el número de serie debe ser único
+     */
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ApiResponse<Void> create(@Valid @RequestBody CreateEquipmentRequest request) {
@@ -58,6 +90,13 @@ public class EquipmentController {
         return ApiResponse.success("Equipo creado correctamente");
     }
 
+    /**
+     * Actualiza un equipo y valida las transiciones de disponibilidad
+     * (por ejemplo, un equipo dañado sólo puede pasar a mantenimiento o baja). Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param id identificador del equipo
+     * @param request nuevos datos
+     */
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ApiResponse<Void> update(@PathVariable Long id, @Valid @RequestBody UpdateEquipmentRequest request) {
@@ -65,6 +104,11 @@ public class EquipmentController {
         return ApiResponse.success("Equipo actualizado correctamente");
     }
 
+    /**
+     * Elimina un equipo que no está prestado y lo retira de los kits. Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param id identificador del equipo
+     */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ApiResponse<Void> delete(@PathVariable Long id) {

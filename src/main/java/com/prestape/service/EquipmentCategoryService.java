@@ -9,6 +9,7 @@ import com.prestape.constants.CategoryConstants;
 import com.prestape.dto.common.PageResponse;
 import com.prestape.dto.common.PaginationRequest;
 import com.prestape.dto.common.SelectOption;
+import com.prestape.dto.request.category.create.CreateCategoryRequest;
 import com.prestape.dto.request.category.update.UpdateCategoryRequest;
 import com.prestape.dto.response.EquipmentCategoryListResponse;
 import com.prestape.entity.EquipmentCategory;
@@ -27,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.prestape.util.TextUtils;
 import org.springframework.util.StringUtils;
 
+/**
+ * Categorías de equipos. Los nombres son únicos y no se elimina una categoría en uso.
+ */
 @Service
 public class EquipmentCategoryService {
 
@@ -46,6 +50,12 @@ public class EquipmentCategoryService {
         this.reportProperties = reportProperties;
     }
 
+    /**
+     * Lista categorías paginadas con la cantidad de equipos de cada una.
+     *
+     * @param pagination página (desde 1), tamaño y búsqueda
+     * @return página de categorías
+     */
     @Transactional(readOnly = true)
     public PageResponse<EquipmentCategoryListResponse> list(PaginationRequest pagination) {
         Page<EquipmentCategory> categories = categoryRepository.findAll(
@@ -57,6 +67,15 @@ public class EquipmentCategoryService {
                 EquipmentCategoryListResponse.from(c, countByCategoryId.getOrDefault(c.getId(), 0L))));
     }
 
+    /**
+     * Obtiene todas las categorías filtradas para el reporte Excel.
+     *
+     * <p>Rechaza la exportación si el resultado supera {@code app.report.max-rows}
+     * ({@code REPORT_MAX_ROWS}) para no generar archivos que agoten la memoria.</p>
+     *
+     * @param search texto de búsqueda opcional
+     * @return categorías a exportar
+     */
     @Transactional(readOnly = true)
     public List<EquipmentCategoryListResponse> listForExport(String search) {
         Specification<EquipmentCategory> spec = buildSpecification(search);
@@ -75,11 +94,38 @@ public class EquipmentCategoryService {
                 .toList();
     }
 
+    /**
+     * Categorías como opciones para selectores.
+     *
+     * @return opciones ordenadas por nombre
+     */
     @Transactional(readOnly = true)
     public List<SelectOption> options() {
         return categoryRepository.findAll(CategoryConstants.DEFAULT_SORT).stream()
                 .map(category -> new SelectOption(category.getId(), category.getName(), category.getDescription()))
                 .toList();
+    }
+
+    /**
+     * Actualiza una categoría validando que el nombre siga siendo único.
+     *
+     * @param id categoría a modificar
+     * @param request nuevos datos
+     */
+    @Transactional
+    public void create(CreateCategoryRequest request) {
+        String name = request.name().trim();
+
+        if (categoryRepository.existsByNameIgnoreCase(name)) {
+            throw new ConflictException("Ya existe una categoría con ese nombre");
+        }
+
+        EquipmentCategory category = new EquipmentCategory();
+        category.setName(name);
+        category.setDescription(TextUtils.trimToNull(request.description()));
+
+        EquipmentCategory saved = categoryRepository.save(category);
+        log.info("Categoría creada: categoryId={}", saved.getId());
     }
 
     @Transactional
@@ -96,6 +142,11 @@ public class EquipmentCategoryService {
         log.info("Categoría actualizada: categoryId={}", id);
     }
 
+    /**
+     * Elimina una categoría si no tiene equipos asociados.
+     *
+     * @param id categoría a eliminar
+     */
     @Transactional
     public void delete(Long id) {
         EquipmentCategory category = findCategory(id);

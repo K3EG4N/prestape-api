@@ -30,6 +30,13 @@ import org.springframework.transaction.annotation.Transactional;
 import com.prestape.util.TextUtils;
 import org.springframework.util.StringUtils;
 
+/**
+ * Inventario de equipos.
+ *
+ * <p>Genera códigos únicos, garantiza números de serie únicos y controla las transiciones de
+ * disponibilidad: {@code LOANED} sólo la asignan los préstamos, un equipo prestado no se edita ni se
+ * elimina, y un equipo dañado sólo puede estar en mantenimiento o de baja.</p>
+ */
 @Service
 public class EquipmentService {
 
@@ -49,6 +56,13 @@ public class EquipmentService {
         this.reportProperties = reportProperties;
     }
 
+    /**
+     * Lista equipos paginados con búsqueda y filtros.
+     *
+     * @param pagination página (desde 1), tamaño y búsqueda
+     * @param filter categorías, disponibilidades y condiciones
+     * @return página de equipos
+     */
     @Transactional(readOnly = true)
     public PageResponse<EquipmentListResponse> list(PaginationRequest pagination, EquipmentFilterRequest filter) {
         return PageResponse.from(equipmentRepository
@@ -56,6 +70,16 @@ public class EquipmentService {
                 .map(EquipmentListResponse::from));
     }
 
+    /**
+     * Obtiene todos los equipos filtrados para el reporte Excel.
+     *
+     * <p>Rechaza la exportación si el resultado supera {@code app.report.max-rows}
+     * ({@code REPORT_MAX_ROWS}) para no generar archivos que agoten la memoria.</p>
+     *
+     * @param search texto de búsqueda opcional
+     * @param filter categorías, disponibilidades y condiciones
+     * @return equipos a exportar
+     */
     @Transactional(readOnly = true)
     public List<EquipmentListResponse> listForExport(String search, EquipmentFilterRequest filter) {
         Specification<Equipment> spec = buildSpecification(search, filter);
@@ -71,6 +95,12 @@ public class EquipmentService {
                 .toList();
     }
 
+    /**
+     * Equipos que se pueden asignar a un kit (los que no pertenecen a otro kit).
+     *
+     * @param kitId kit en edición, cuyos equipos también se incluyen; {@code null} al crear
+     * @return opciones de equipo
+     */
     @Transactional(readOnly = true)
     public List<SelectOption> options(Long kitId) {
         return equipmentRepository.findAssignableToKit(kitId == null ? 0L : kitId, EquipmentConstants.OPTIONS_SORT)
@@ -79,6 +109,11 @@ public class EquipmentService {
                 .toList();
     }
 
+    /**
+     * Registra un equipo con código autogenerado.
+     *
+     * @param request datos del equipo; la serie debe ser única
+     */
     @Transactional
     public void create(CreateEquipmentRequest request) {
         String serialNumber = request.serialNumber().trim();
@@ -103,6 +138,12 @@ public class EquipmentService {
         log.info("Equipo creado: equipmentId={}, code={}", saved.getId(), saved.getCode());
     }
 
+    /**
+     * Actualiza un equipo validando la serie y la transición de disponibilidad.
+     *
+     * @param id equipo a modificar
+     * @param request nuevos datos
+     */
     @Transactional
     public void update(Long id, UpdateEquipmentRequest request) {
         Equipment equipment = findEquipment(id);
@@ -125,6 +166,11 @@ public class EquipmentService {
         log.info("Equipo actualizado: equipmentId={}", id);
     }
 
+    /**
+     * Elimina un equipo que no está prestado y lo retira de los kits que lo incluían.
+     *
+     * @param id equipo a eliminar
+     */
     @Transactional
     public void delete(Long id) {
         Equipment equipment = findEquipment(id);

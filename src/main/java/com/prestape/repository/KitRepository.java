@@ -27,4 +27,6 @@ public interface KitRepository extends JpaRepository<Kit, Long>, JpaSpecificatio
     List<AssignedEquipment> findAssignedToOtherKits(
             @Param("equipmentIds") Collection<Long> equipmentIds, @Param("kitId") Long kitId);
 
+    @Query("select e.id from Kit k join k.equipments e where k.id = :kitId")
+    List<Long> findEquipmentIds(@Param("kitId") Long kitId);
 }

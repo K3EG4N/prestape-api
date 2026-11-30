@@ -12,6 +12,10 @@ import com.prestape.service.SettingsService;
 
 import jakarta.validation.Valid;
 
+/**
+ * Configuración operativa del laboratorio ({@code /api/settings}): horario de atención,
+ * reglas de préstamo y límites por rol. Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+ */
 @RestController
 @RequestMapping("/api/settings")
 @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
@@ -23,11 +27,23 @@ public class SettingsController {
         this.settingsService = settingsService;
     }
 
+    /**
+     * Devuelve la configuración vigente.
+     *
+     * @return reglas, horario y límites por rol
+     */
     @GetMapping
     public ApiResponse<SettingsResponse> get() {
         return ApiResponse.ok(settingsService.get());
     }
 
+    /**
+     * Reemplaza la configuración. El horario debe cubrir cada día de la semana una
+     * sola vez y abrir al menos un día.
+     *
+     * @param request nueva configuración
+     * @param currentUser responsable del cambio (queda en el log)
+     */
     @PutMapping
     public ApiResponse<Void> update(
             @Valid @RequestBody UpdateSettingsRequest request,

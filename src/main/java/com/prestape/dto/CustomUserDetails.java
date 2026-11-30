@@ -5,6 +5,11 @@ import org.springframework.security.core.userdetails.User;
 
 import java.util.Collection;
 
+/**
+ * Usuario autenticado disponible en los controladores con {@code @AuthenticationPrincipal}.
+ *
+ * <p>Extiende el usuario de Spring Security con el id, el estado de suspensión y si completó el perfil.</p>
+ */
 public class CustomUserDetails extends User {
 
     private final Long id;
@@ -25,14 +30,23 @@ public class CustomUserDetails extends User {
         this.profileCompleted = profileCompleted;
     }
 
+    /**
+     * @return identificador del usuario
+     */
     public Long getId() {
         return id;
     }
 
+    /**
+     * @return {@code true} si la cuenta está suspendida
+     */
     public boolean isSuspended() {
         return suspended;
     }
 
+    /**
+     * @return {@code true} si ya registró su perfil personal
+     */
     public boolean isProfileCompleted() {
         return profileCompleted;
     }

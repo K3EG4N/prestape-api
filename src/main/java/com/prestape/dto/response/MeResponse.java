@@ -1,5 +1,6 @@
 package com.prestape.dto.response;
 
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 
@@ -14,7 +15,8 @@ public record MeResponse(
         UserStatus status,
         boolean profileCompleted,
         List<RoleInfo> roles,
-        PersonInfo person
+        PersonInfo person,
+        Instant createdAt
 ) {
     public record RoleInfo(String name, String externalName) {
         static RoleInfo from(Role role) {
@@ -40,6 +42,7 @@ public record MeResponse(
                         .map(RoleInfo::from)
                         .sorted(Comparator.comparing(RoleInfo::externalName))
                         .toList(),
-                PersonInfo.from(person));
+                PersonInfo.from(person),
+                user.getCreatedAt());
     }
 }

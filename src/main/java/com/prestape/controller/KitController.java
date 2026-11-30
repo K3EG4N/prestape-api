@@ -16,6 +16,11 @@ import com.prestape.service.KitService;
 
 import jakarta.validation.Valid;
 
+/**
+ * Kits de equipos que se prestan como una unidad ({@code /api/kits}).
+ *
+ * <p>Consulta abierta a usuarios autenticados; gestión restringida a {@code ADMIN} y {@code SUPERVISOR}.</p>
+ */
 @RestController
 @RequestMapping("/api/kits")
 public class KitController {
@@ -28,6 +33,13 @@ public class KitController {
         this.kitExcelReport = kitExcelReport;
     }
 
+    /**
+     * Lista los kits paginados con sus equipos.
+     *
+     * @param pagination página (desde 1), tamaño y texto de búsqueda
+     * @param filter filtros opcionales
+     * @return página de kits
+     */
     @GetMapping
     public ApiResponse<PageResponse<KitListResponse>> list(
             @Valid @ModelAttribute PaginationRequest pagination,
@@ -35,6 +47,13 @@ public class KitController {
         return ApiResponse.ok(kitService.list(pagination, filter));
     }
 
+    /**
+     * Exporta los kits y sus equipos a Excel (XLSX). Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param search texto de búsqueda opcional
+     * @param filter filtros opcionales
+     * @return archivo XLSX
+     */
     @GetMapping("/export")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ResponseEntity<byte[]> export(
@@ -43,6 +62,11 @@ public class KitController {
         return kitExcelReport.generate(kitService.listForExport(search, filter)).toResponse();
     }
 
+    /**
+     * Crea un kit con los equipos indicados. Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param request nombre y equipos; un equipo no puede pertenecer a dos kits
+     */
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ApiResponse<Void> create(@Valid @RequestBody CreateKitRequest request) {
@@ -50,6 +74,12 @@ public class KitController {
         return ApiResponse.success("Kit creado correctamente");
     }
 
+    /**
+     * Actualiza un kit y su composición. Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param id identificador del kit
+     * @param request nuevos datos
+     */
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ApiResponse<Void> update(@PathVariable Long id, @Valid @RequestBody UpdateKitRequest request) {
@@ -57,6 +87,11 @@ public class KitController {
         return ApiResponse.success("Kit actualizado correctamente");
     }
 
+    /**
+     * Elimina un kit; sus equipos quedan como equipos sueltos. Requiere rol {@code ADMIN} o {@code SUPERVISOR}.
+     *
+     * @param id identificador del kit
+     */
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
     public ApiResponse<Void> delete(@PathVariable Long id) {

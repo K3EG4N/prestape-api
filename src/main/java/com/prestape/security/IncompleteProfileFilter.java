@@ -16,6 +16,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+/**
+ * Bloquea la API (403 con código {@code PROFILE_INCOMPLETE}) a las cuentas que aún no
+ * registraron su perfil personal.
+ *
+ * <p>Sólo permite autenticación, {@code GET /api/me}, {@code GET /api/menus} y
+ * {@code POST /api/me/profile}.</p>
+ */
 public class IncompleteProfileFilter extends OncePerRequestFilter {
 
     private static final String AUTH_PATH = "/api/auth/";
