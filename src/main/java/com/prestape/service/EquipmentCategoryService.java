@@ -9,6 +9,7 @@ import com.prestape.constants.CategoryConstants;
 import com.prestape.dto.common.PageResponse;
 import com.prestape.dto.common.PaginationRequest;
 import com.prestape.dto.common.SelectOption;
+import com.prestape.dto.request.category.create.CreateCategoryRequest;
 import com.prestape.dto.request.category.update.UpdateCategoryRequest;
 import com.prestape.dto.response.EquipmentCategoryListResponse;
 import com.prestape.entity.EquipmentCategory;
@@ -80,6 +81,22 @@ public class EquipmentCategoryService {
         return categoryRepository.findAll(CategoryConstants.DEFAULT_SORT).stream()
                 .map(category -> new SelectOption(category.getId(), category.getName(), category.getDescription()))
                 .toList();
+    }
+
+    @Transactional
+    public void create(CreateCategoryRequest request) {
+        String name = request.name().trim();
+
+        if (categoryRepository.existsByNameIgnoreCase(name)) {
+            throw new ConflictException("Ya existe una categoría con ese nombre");
+        }
+
+        EquipmentCategory category = new EquipmentCategory();
+        category.setName(name);
+        category.setDescription(TextUtils.trimToNull(request.description()));
+
+        EquipmentCategory saved = categoryRepository.save(category);
+        log.info("Categoría creada: categoryId={}", saved.getId());
     }
 
     @Transactional

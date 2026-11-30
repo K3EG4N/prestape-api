@@ -10,6 +10,7 @@ import com.prestape.dto.common.ApiResponse;
 import com.prestape.dto.common.PageResponse;
 import com.prestape.dto.common.PaginationRequest;
 import com.prestape.dto.common.SelectOption;
+import com.prestape.dto.request.category.create.CreateCategoryRequest;
 import com.prestape.dto.request.category.update.UpdateCategoryRequest;
 import com.prestape.dto.response.EquipmentCategoryListResponse;
 import com.prestape.report.CategoryExcelReport;
@@ -47,6 +48,13 @@ public class EquipmentCategoryController {
     @GetMapping("/options")
     public ApiResponse<List<SelectOption>> options() {
         return ApiResponse.ok(categoryService.options());
+    }
+
+    @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'SUPERVISOR')")
+    public ApiResponse<Void> create(@Valid @RequestBody CreateCategoryRequest request) {
+        categoryService.create(request);
+        return ApiResponse.success("Categoría registrada correctamente");
     }
 
     @PutMapping("/{id}")
