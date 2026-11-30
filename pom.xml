@@ -163,6 +163,28 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- Documentación HTML del código: mvn javadoc:javadoc -> target/reports/apidocs -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <configuration>
+                    <encoding>UTF-8</encoding>
+                    <docencoding>UTF-8</docencoding>
+                    <charset>UTF-8</charset>
+                    <locale>es</locale>
+                    <doctitle>Prestape API ${project.version}</doctitle>
+                    <windowtitle>Prestape API</windowtitle>
+                    <!-- No fallar por comentarios faltantes; sí por HTML o referencias inválidas -->
+                    <doclint>all,-missing</doclint>
+                    <show>protected</show>
+                    <groups>
+                        <group><title>API REST</title><packages>com.prestape.controller*:com.prestape.dto*</packages></group>
+                        <group><title>Lógica de negocio</title><packages>com.prestape.service*:com.prestape.scheduler*:com.prestape.report*</packages></group>
+                        <group><title>Seguridad</title><packages>com.prestape.security*:com.prestape.exception*</packages></group>
+                        <group><title>Persistencia</title><packages>com.prestape.entity*:com.prestape.repository*:com.prestape.specifications*</packages></group>
+                    </groups>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.owasp</groupId>
                 <artifactId>dependency-check-maven</artifactId>
