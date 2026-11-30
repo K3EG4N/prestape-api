@@ -195,6 +195,19 @@ class LoanServiceTest {
         }
 
         @Test
+        @DisplayName("IDOR · Un estudiante no puede registrar un préstamo a nombre de otro")
+        void studentCannotCreateLoanForOthers() {
+            when(equipmentRepository.findAllById(any())).thenReturn(List.of(availableEquipment(1L)));
+            CreateLoanRequest request = request(OTHER_STUDENT_ID, List.of(1L), null, hoursFromNow(3), hoursFromNow(24));
+
+            loanService.create(request, studentPrincipal);
+
+            Loan saved = captureSavedLoan();
+            assertThat(saved.getRequester()).isEqualTo(student);
+            assertThat(saved.getRequester().getId()).isNotEqualTo(OTHER_STUDENT_ID);
+        }
+
+        @Test
         @DisplayName("Exige la anticipación mínima a los estudiantes")
         void requiresMinimumAdvance() {
             Instant pickupAt = Instant.now().plus(Duration.ofMinutes(30));
@@ -219,6 +232,17 @@ class LoanServiceTest {
             assertThatThrownBy(() -> loanService.cancel(100L, studentPrincipal))
                     .isInstanceOf(ResourceNotFoundException.class);
             assertThat(loan.getStatus()).isEqualTo(LoanStatus.PENDING_PICKUP);
+        }
+
+        @Test
+        @DisplayName("Control positivo: el solicitante sí puede cancelar su propio préstamo")
+        void ownerCanCancelOwnLoan() {
+            Loan loan = loan(101L, student, LoanStatus.PENDING_PICKUP);
+            when(loanRepository.findById(101L)).thenReturn(Optional.of(loan));
+
+            loanService.cancel(101L, studentPrincipal);
+
+            assertThat(loan.getStatus()).isEqualTo(LoanStatus.CANCELLED);
         }
     }
 
