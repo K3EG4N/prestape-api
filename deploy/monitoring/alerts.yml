@@ -1,0 +1,45 @@
+# Reglas de alerta de prestape-api (umbrales en docs/plan-monitoreo.md)
+groups:
+  - name: prestape-api
+    rules:
+      - alert: ApiCaida
+        expr: up{job="prestape-api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: "prestape-api no responde" }
+
+      - alert: ErroresServidorAltos
+        expr: |
+          sum(rate(http_server_requests_seconds_count{job="prestape-api",status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count{job="prestape-api"}[5m])) > 0.05
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: "Más del 5 % de respuestas 5xx" }
+
+      - alert: LatenciaAlta
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{job="prestape-api"}[5m]))) > 2
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: "p95 de latencia mayor a 2 s" }
+
+      - alert: MemoriaHeapAlta
+        expr: |
+          sum(jvm_memory_used_bytes{job="prestape-api",area="heap"})
+            / sum(jvm_memory_max_bytes{job="prestape-api",area="heap"}) > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "Heap de la JVM sobre el 90 %" }
+
+      - alert: ConexionesBDEnEspera
+        expr: max(hikaricp_connections_pending{job="prestape-api"}) > 5
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: "Peticiones esperando conexión a la base de datos" }
+
+      - alert: CpuAlta
+        expr: max(process_cpu_usage{job="prestape-api"}) > 0.9
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: "CPU del proceso sobre el 90 %" }
