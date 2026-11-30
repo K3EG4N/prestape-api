@@ -5,6 +5,7 @@ import com.prestape.dto.types.LoginUserType;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
@@ -17,10 +18,12 @@ public record RegisterRequest(
         String email,
 
         @NotBlank(message = "La contraseña es obligatoria")
-        @Size(min = SecurityConstants.MIN_PASSWORD_LENGTH, max = 72,
-                message = "La contraseña debe tener entre " + SecurityConstants.MIN_PASSWORD_LENGTH + " y 72 caracteres")
+        @Size(min = SecurityConstants.MIN_PASSWORD_LENGTH, max = SecurityConstants.MAX_PASSWORD_LENGTH,
+                message = SecurityConstants.PASSWORD_LENGTH_MESSAGE)
+        @Pattern(regexp = SecurityConstants.PASSWORD_PATTERN, message = SecurityConstants.PASSWORD_PATTERN_MESSAGE)
         String password,
 
         @NotBlank(message = "La confirmación de contraseña es obligatoria")
+        @Size(max = SecurityConstants.MAX_PASSWORD_LENGTH)
         String confirmPassword
 ) { }
