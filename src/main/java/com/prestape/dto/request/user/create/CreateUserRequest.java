@@ -8,6 +8,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import com.prestape.constants.SecurityConstants;
+
 public record CreateUserRequest(
         @NotBlank(message = "El correo electrónico es obligatorio")
         @Email(message = "El correo electrónico no es válido")
@@ -15,7 +17,8 @@ public record CreateUserRequest(
         String email,
 
         @NotBlank(message = "La contraseña es obligatoria")
-        @Size(min = 6, message = "La contraseña debe tener al menos 6 caracteres")
+        @Size(min = SecurityConstants.MIN_PASSWORD_LENGTH, max = 72,
+                message = "La contraseña debe tener entre " + SecurityConstants.MIN_PASSWORD_LENGTH + " y 72 caracteres")
         String password,
 
         @NotBlank(message = "La confirmación de contraseña es obligatoria")
