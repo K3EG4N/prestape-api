@@ -9,7 +9,10 @@ import java.util.stream.Collectors;
 
 import com.prestape.constants.UserConstants;
 import com.prestape.config.ReportProperties;
+import com.prestape.dto.request.me.ChangePasswordRequest;
+import com.prestape.dto.request.me.UpdateProfileRequest;
 import com.prestape.dto.request.person.create.CreatePersonRequest;
+import com.prestape.dto.response.PersonSummaryResponse;
 import com.prestape.dto.request.user.create.CreateUserRequest;
 import com.prestape.dto.response.MeResponse;
 import com.prestape.dto.request.user.update.UpdateUserRequest;
@@ -213,6 +216,40 @@ public class UserService {
     public void completeProfile(Long userId, CreatePersonRequest request) {
         personService.createForUser(findUser(userId), request);
         log.info("Perfil completado: userId={}", userId);
+    }
+
+    @Transactional(readOnly = true)
+    public PersonSummaryResponse getMyProfile(Long userId) {
+        return PersonSummaryResponse.from(findMyPerson(userId));
+    }
+
+    @Transactional
+    public void updateMyProfile(Long userId, UpdateProfileRequest request) {
+        personService.updateOwn(findMyPerson(userId), request);
+        log.info("Perfil actualizado por el usuario: userId={}", userId);
+    }
+
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = findUser(userId);
+
+        if (!passwordEncoder.matches(request.currentPassword(), user.getPassword())) {
+            throw new BusinessException("La contraseña actual es incorrecta");
+        }
+        if (!request.newPassword().equals(request.confirmPassword())) {
+            throw new BusinessException("Las contraseñas no coinciden");
+        }
+        if (passwordEncoder.matches(request.newPassword(), user.getPassword())) {
+            throw new BusinessException("La nueva contraseña debe ser distinta a la actual");
+        }
+
+        user.changePassword(passwordEncoder.encode(request.newPassword()));
+        log.info("Contraseña actualizada: userId={}", userId);
+    }
+
+    private Person findMyPerson(Long userId) {
+        return personService.findActiveByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Aún no completas tu perfil"));
     }
 
     private User findUser(Long id) {

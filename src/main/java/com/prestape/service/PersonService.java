@@ -1,6 +1,7 @@
 package com.prestape.service;
 
 import com.prestape.constants.PersonConstants;
+import com.prestape.dto.request.me.UpdateProfileRequest;
 import com.prestape.dto.request.person.create.CreatePersonRequest;
 import com.prestape.dto.request.person.update.UpdatePersonRequest;
 import com.prestape.entity.Person;
@@ -62,6 +63,17 @@ public class PersonService {
 
         person.update(
                 request.documentNumber(),
+                request.firstName().trim(),
+                TextUtils.trimToNull(request.middleName()),
+                request.paternalSurname().trim(),
+                TextUtils.trimToNull(request.maternalSurname()),
+                request.phone());
+    }
+
+    @Transactional
+    public void updateOwn(Person person, UpdateProfileRequest request) {
+        person.update(
+                person.getDocumentNumber(),
                 request.firstName().trim(),
                 TextUtils.trimToNull(request.middleName()),
                 request.paternalSurname().trim(),

@@ -63,6 +63,10 @@ public class User extends BaseEntity {
         this.password = password;
     }
 
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
+
     public void markProfileCompleted() {
         this.profileCompleted = true;
     }
