@@ -56,4 +56,22 @@ class LoginAttemptServiceTest {
         clock.advance(Duration.ofMinutes(16));
         assertThat(service.isBlocked(EMAIL)).isFalse();
     }
+
+    @Test
+    @DisplayName("Los fallos sin bloqueo caducan y se purgan de memoria")
+    void staleFailuresExpire() {
+        MovableClock clock = new MovableClock();
+        LoginAttemptService service = new LoginAttemptService(clock);
+
+        for (int attempt = 0; attempt < 4; attempt++) {
+            service.loginFailed(EMAIL);
+        }
+        clock.advance(Duration.ofMinutes(16));
+        service.loginFailed(EMAIL);
+        assertThat(service.isBlocked(EMAIL)).isFalse();
+
+        clock.advance(Duration.ofMinutes(16));
+        service.purgeExpired();
+        assertThat(service.trackedCount()).isZero();
+    }
 }
