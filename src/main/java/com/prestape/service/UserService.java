@@ -1,5 +1,7 @@
 package com.prestape.service;
 
+import com.prestape.dto.CustomUserDetails;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +25,7 @@ import com.prestape.security.Roles;
 import com.prestape.repository.RoleRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,6 +44,17 @@ import com.prestape.repository.PersonRepository;
 import com.prestape.repository.UserRepository;
 import com.prestape.specifications.UserSpecifications;
 
+/**
+ * Gestión de cuentas de usuario y de la sesión propia.
+ *
+ * <p>Reglas de autorización a nivel de dominio (además de las reglas por URL de
+ * {@link com.prestape.security.SecurityConfig}):</p>
+ * <ul>
+ *   <li>Nadie puede asignar el rol {@code ADMIN} al crear una cuenta.</li>
+ *   <li>Un supervisor no puede modificar a un administrador.</li>
+ *   <li>No se puede suspender la propia cuenta ni a un administrador.</li>
+ * </ul>
+ */
 @Service
 public class UserService {
 
@@ -69,6 +83,13 @@ public class UserService {
         this.reportProperties = reportProperties;
     }
 
+    /**
+     * Lista usuarios paginados con búsqueda por texto, rol y estado.
+     *
+     * @param pagination página (desde 1), tamaño y búsqueda
+     * @param filter roles y estados
+     * @return página de usuarios con su perfil
+     */
     @Transactional(readOnly = true)
     public PageResponse<UserListResponse> list(PaginationRequest pagination, UserFilterRequest filter) {
         Page<User> users = userRepository.findAll(
@@ -79,6 +100,16 @@ public class UserService {
         return PageResponse.from(users.map(u -> UserListResponse.from(u, peopleByUserId.get(u.getId()))));
     }
 
+    /**
+     * Obtiene todos los usuarios filtrados para el reporte Excel.
+     *
+     * <p>Rechaza la exportación si el resultado supera {@code app.report.max-rows}
+     * ({@code REPORT_MAX_ROWS}) para no generar archivos que agoten la memoria.</p>
+     *
+     * @param search texto de búsqueda opcional
+     * @param filter roles y estados
+     * @return usuarios a exportar
+     */
     @Transactional(readOnly = true)
     public List<UserListResponse> listForExport(String search, UserFilterRequest filter) {
         Specification<User> spec = buildSpecification(search, filter);
@@ -131,6 +162,11 @@ public class UserService {
         return spec;
     }
 
+    /**
+     * Crea una cuenta con su perfil personal en una sola transacción.
+     *
+     * @param request credenciales, rol (distinto de {@code ADMIN}) y datos personales
+     */
     @Transactional
     public void create(CreateUserRequest request) {
         if (!request.password().equals(request.confirmPassword())) {
@@ -156,9 +192,21 @@ public class UserService {
         log.info("Usuario creado: userId={}, role={}", saved.getId(), role.getName());
     }
 
+    /**
+     * Actualiza el email y el perfil de un usuario.
+     *
+     * @param id usuario a modificar
+     * @param request nuevos datos
+     * @param currentUser quien realiza el cambio; si el objetivo es admin, debe ser admin
+     */
     @Transactional
-    public void update(Long id, UpdateUserRequest request) {
+    public void update(Long id, UpdateUserRequest request, CustomUserDetails currentUser) {
         User user = findUser(id);
+
+        // A01: un supervisor no puede modificar la cuenta de un administrador.
+        if (isAdmin(user) && !hasAuthority(currentUser, "ROLE_" + Roles.ADMIN)) {
+            throw new AccessDeniedException("No tienes permisos para modificar a un administrador");
+        }
 
         Person person = personService.findActiveByUserId(id)
                 .orElseThrow(() -> new BusinessException(
@@ -173,6 +221,13 @@ public class UserService {
         log.info("Usuario actualizado: userId={}", id);
     }
 
+    /**
+     * Suspende una cuenta. Un usuario suspendido conserva el acceso de lectura
+     * (ver {@link com.prestape.security.SuspendedAccountFilter}).
+     *
+     * @param id usuario a suspender
+     * @param currentUserId quien suspende; no puede ser el mismo usuario
+     */
     @Transactional
     public void suspend(Long id, Long currentUserId) {
         if (id.equals(currentUserId)) {
@@ -193,6 +248,11 @@ public class UserService {
         log.info("Usuario suspendido: userId={}, por userId={}", id, currentUserId);
     }
 
+    /**
+     * Reactiva una cuenta suspendida.
+     *
+     * @param id usuario a reactivar
+     */
     @Transactional
     public void reactivate(Long id) {
         User user = findUser(id);
@@ -205,6 +265,12 @@ public class UserService {
         log.info("Usuario reactivado: userId={}", id);
     }
 
+    /**
+     * Devuelve la cuenta y el perfil del usuario autenticado.
+     *
+     * @param userId identificador tomado del token
+     * @return datos de la sesión; el perfil es {@code null} si aún no se completó
+     */
     @Transactional(readOnly = true)
     public MeResponse getMe(Long userId) {
         User user = findUser(userId);
@@ -212,6 +278,12 @@ public class UserService {
         return MeResponse.from(user, person);
     }
 
+    /**
+     * Registra el perfil personal obligatorio de una cuenta recién creada.
+     *
+     * @param userId identificador tomado del token
+     * @param request datos personales; el DNI debe ser único
+     */
     @Transactional
     public void completeProfile(Long userId, CreatePersonRequest request) {
         personService.createForUser(findUser(userId), request);
@@ -250,6 +322,14 @@ public class UserService {
     private Person findMyPerson(Long userId) {
         return personService.findActiveByUserId(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("Aún no completas tu perfil"));
+    }
+
+    private static boolean isAdmin(User user) {
+        return user.getRoles().stream().anyMatch(r -> Roles.ADMIN.equalsIgnoreCase(r.getName()));
+    }
+
+    private static boolean hasAuthority(CustomUserDetails user, String authority) {
+        return user != null && user.getAuthorities().stream().anyMatch(a -> authority.equals(a.getAuthority()));
     }
 
     private User findUser(Long id) {
