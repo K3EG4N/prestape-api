@@ -3,6 +3,8 @@ package com.prestape.repository;
 import java.util.Collection;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
+
 import com.prestape.entity.Equipment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +13,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -58,4 +61,8 @@ public interface EquipmentRepository extends JpaRepository<Equipment, Long>, Jpa
     @Modifying
     @Query(value = "DELETE FROM kit_items WHERE equipment_id = :equipmentId", nativeQuery = true)
     void removeFromKits(@Param("equipmentId") Long equipmentId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from Equipment e where e.id in :ids order by e.id")
+    List<Equipment> lockAllById(@Param("ids") Collection<Long> ids);
 }

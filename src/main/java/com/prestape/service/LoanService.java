@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -174,6 +175,7 @@ public class LoanService {
         validateSchedule(request, settingsService.loanRules(), isManager(currentUser));
 
         User requester = findRequester(resolveRequesterId(request, currentUser));
+        lockEquipments(request);
         validateLimits(requester, request.equipmentIds().size());
 
         Loan loan = new Loan();
@@ -396,8 +398,24 @@ public class LoanService {
         return request.requesterId();
     }
 
+    /**
+     * Bloquea (SELECT ... FOR UPDATE) los equipos del préstamo antes de validar su disponibilidad,
+     * para que dos registros simultáneos no puedan tomar el mismo equipo. Se bloquean en orden de id
+     * para evitar interbloqueos entre transacciones.
+     */
+    private void lockEquipments(CreateLoanRequest request) {
+        Set<Long> ids = new TreeSet<>(request.equipmentIds());
+        if (request.kitId() != null) {
+            ids.addAll(kitRepository.findEquipmentIds(request.kitId()));
+        }
+        if (!ids.isEmpty()) {
+            equipmentRepository.lockAllById(ids);
+        }
+    }
+
     private User findRequester(Long requesterId) {
-        User requester = findUser(requesterId);
+        User requester = userRepository.lockById(requesterId)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
         if (requester.isSuspended()) {
             throw new BusinessException("El solicitante está suspendido");
