@@ -30,7 +30,7 @@ jobs:
       - name: mvn clean package
         run: mvn -B clean package -DskipTests -Drevision=${{ env.VERSION }}
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: prestape-api-${{ env.VERSION }}
           path: target/prestape-api-${{ env.VERSION }}.jar
