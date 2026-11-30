@@ -33,6 +33,13 @@ import org.springframework.stereotype.Component;
 
 import com.prestape.config.ReportProperties;
 
+/**
+ * Generador genérico de reportes XLSX con Apache POI.
+ *
+ * <p>Escribe una hoja con encabezado fijo, numeración, filtros automáticos y fechas convertidas a la
+ * zona horaria del reporte ({@code APP_TIMEZONE}). Los valores de texto se escriben como celdas de
+ * tipo cadena, nunca como fórmulas.</p>
+ */
 @Component
 public class ExcelReportWriter {
     private static final String NUMBER_HEADER = "N°";
@@ -45,6 +52,16 @@ public class ExcelReportWriter {
         this.zoneId = properties.timezone();
     }
 
+    /**
+     * Genera un reporte plano: una fila por elemento.
+     *
+     * @param sheetName nombre de la hoja
+     * @param filePrefix prefijo del archivo; se le agrega la fecha ({@code yyyyMMdd})
+     * @param columns definición de columnas
+     * @param rows datos
+     * @param <T> tipo de cada fila
+     * @return archivo generado con nombre y tipo de contenido
+     */
     public <T> ReportFileConfiguration write(String sheetName, String filePrefix, List<ExcelColumnConfiguration<T>> columns, List<T> rows) {
         return build(sheetName, filePrefix, columns.size() + 1, (sheet) -> {
             Styles styles = new Styles(sheet.getWorkbook(), false);
@@ -59,6 +76,18 @@ public class ExcelReportWriter {
         });
     }
 
+    /**
+     * Genera un reporte agrupado: cada elemento ocupa tantas filas como detalles tenga y sus
+     * columnas comunes se combinan verticalmente (por ejemplo, un préstamo con varios equipos).
+     *
+     * @param sheetName nombre de la hoja
+     * @param filePrefix prefijo del archivo
+     * @param configuration columnas del grupo, del detalle y cómo obtener los detalles
+     * @param rows grupos
+     * @param <T> tipo del grupo
+     * @param <D> tipo del detalle
+     * @return archivo generado
+     */
     public <T, D> ReportFileConfiguration writeGrouped(
             String sheetName, String filePrefix, ExcelGroupedSheetConfiguration<T, D> configuration, List<T> rows) {
         return build(sheetName, filePrefix, configuration.totalColumns() + 1, (sheet) -> {

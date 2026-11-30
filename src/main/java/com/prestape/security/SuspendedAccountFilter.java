@@ -17,6 +17,10 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+/**
+ * Restringe las cuentas suspendidas a operaciones de lectura (403 con código
+ * {@code ACCOUNT_SUSPENDED} en escrituras).
+ */
 public class SuspendedAccountFilter extends OncePerRequestFilter {
 
     private static final Set<String> READ_METHODS = Set.of("GET", "HEAD", "OPTIONS");

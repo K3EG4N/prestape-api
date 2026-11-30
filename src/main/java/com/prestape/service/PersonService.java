@@ -15,6 +15,9 @@ import com.prestape.util.TextUtils;
 
 import java.util.Optional;
 
+/**
+ * Perfiles personales asociados a las cuentas. El DNI es único entre perfiles activos.
+ */
 @Service
 public class PersonService {
 
@@ -24,6 +27,12 @@ public class PersonService {
         this.personRepository = personRepository;
     }
 
+    /**
+     * Crea el perfil de una cuenta y la marca como completa.
+     *
+     * @param user cuenta sin perfil
+     * @param request datos personales
+     */
     @Transactional
     public void createForUser(User user, CreatePersonRequest request) {
         if (user.isProfileCompleted()) {
@@ -49,11 +58,23 @@ public class PersonService {
         user.markProfileCompleted();
     }
 
+    /**
+     * Busca el perfil activo de una cuenta.
+     *
+     * @param userId cuenta
+     * @return perfil, si existe
+     */
     @Transactional(readOnly = true)
     public Optional<Person> findActiveByUserId(Long userId) {
         return personRepository.findByUserIdAndDeletedAtIsNull(userId);
     }
 
+    /**
+     * Actualiza un perfil validando que el DNI siga siendo único.
+     *
+     * @param person perfil existente
+     * @param request nuevos datos
+     */
     @Transactional
     public void update(Person person, UpdatePersonRequest request) {
         if (personRepository.existsByDocumentNumberAndDeletedAtIsNullAndIdNot(

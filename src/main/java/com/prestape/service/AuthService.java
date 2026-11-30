@@ -28,6 +28,13 @@ import org.springframework.stereotype.Service;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Autenticación y registro de cuentas.
+ *
+ * <p>Emite tokens JWT con {@link com.prestape.security.JwtService} y aplica el bloqueo temporal por
+ * intentos fallidos de {@link com.prestape.security.LoginAttemptService}. Los errores de credenciales
+ * siempre responden con el mismo mensaje para no revelar si el email existe.</p>
+ */
 @Service
 public class AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
@@ -55,6 +62,15 @@ public class AuthService {
         this.loginAttemptService = loginAttemptService;
     }
 
+    /**
+     * Valida las credenciales y emite un token.
+     *
+     * <p>Si el email acumula 5 intentos fallidos se bloquea 15 minutos (respuesta 429). Un login correcto
+     * reinicia el contador.</p>
+     *
+     * @param request email y contraseña
+     * @return token JWT
+     */
     public LoginResponse login(LoginRequest request) {
         if (loginAttemptService.isBlocked(request.email())) {
             throw new TooManyRequestsException("Demasiados intentos fallidos. Intenta nuevamente en "
@@ -77,6 +93,13 @@ public class AuthService {
         return new LoginResponse(jwtService.generateToken(user));
     }
 
+    /**
+     * Crea una cuenta con el rol correspondiente al tipo de usuario
+     * ({@code STUDENT} o {@code TEACHER}) y la contraseña cifrada con BCrypt.
+     *
+     * @param request tipo de usuario, email y contraseña
+     * @return token JWT de la cuenta creada; el perfil personal queda pendiente
+     */
     public RegisterResponse register(RegisterRequest request) {
         if (!request.password().equals(request.confirmPassword())) {
             throw new BusinessException("Las contraseñas no coinciden");

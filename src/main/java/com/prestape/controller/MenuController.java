@@ -12,6 +12,9 @@ import com.prestape.dto.common.ApiResponse;
 import com.prestape.dto.response.MenuResponse;
 import com.prestape.service.MenuService;
 
+/**
+ * Menú de navegación del cliente web según los roles del usuario ({@code /api/menus}).
+ */
 @RestController
 @RequestMapping("/api/menus")
 public class MenuController {
@@ -21,6 +24,12 @@ public class MenuController {
         this.menuService = menuService;
     }
 
+    /**
+     * Devuelve las opciones de menú visibles para el usuario autenticado.
+     *
+     * @param user usuario autenticado
+     * @return menús ordenados
+     */
     @GetMapping
     public ApiResponse<List<MenuResponse>> getMenus(@AuthenticationPrincipal CustomUserDetails user) {
         return ApiResponse.ok(menuService.getMenusByUserId(user.getId()));

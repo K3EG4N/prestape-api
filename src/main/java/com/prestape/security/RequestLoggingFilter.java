@@ -17,6 +17,13 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+/**
+ * Registra cada petición con método, ruta, estado, duración y usuario.
+ *
+ * <p>Genera un identificador corto que se agrega al MDC ({@code requestId}, visible en todas las líneas
+ * de log de esa petición) y se devuelve en la cabecera {@code X-Request-Id} para correlacionar errores
+ * reportados por el cliente. Nunca registra cuerpos ni tokens.</p>
+ */
 public class RequestLoggingFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(RequestLoggingFilter.class);
