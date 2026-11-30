@@ -63,6 +63,28 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+/**
+ * Reglas de negocio de los préstamos de equipos.
+ *
+ * <h2>Estados</h2>
+ * <pre>
+ * PENDING_PICKUP ──recojo──▶ ACTIVE ──devolución──▶ RETURNED (a tiempo o tardío)
+ *       │
+ *       └──cancelación manual o automática──▶ CANCELLED
+ * </pre>
+ *
+ * <h2>Reglas principales</h2>
+ * <ul>
+ *   <li>Recojo y devolución dentro del horario de atención y con duración máxima configurable.</li>
+ *   <li>Anticipación mínima para estudiantes y docentes; los roles de gestión están exentos.</li>
+ *   <li>Límite de equipos sueltos y de préstamos abiertos por rol; los equipos de un kit no cuentan
+ *       para el límite de sueltos. {@code ADMIN} y {@code SUPERVISOR} no tienen límites.</li>
+ *   <li>Sólo se prestan equipos disponibles y no dañados; al registrar el préstamo pasan a {@code LOANED}.</li>
+ *   <li>Un préstamo no recogido dentro del plazo se cancela automáticamente
+ *       ({@link com.prestape.scheduler.LoanAutoCancelJob}).</li>
+ *   <li>Un usuario sin rol de gestión sólo ve, crea y cancela sus propios préstamos.</li>
+ * </ul>
+ */
 @Service
 public class LoanService {
     private static final Logger log = LoggerFactory.getLogger(LoanService.class);
@@ -93,6 +115,15 @@ public class LoanService {
         this.settingsService = settingsService;
     }
 
+    /**
+     * Lista préstamos paginados; para usuarios sin rol de gestión agrega siempre el filtro
+     * por solicitante.
+     *
+     * @param pagination página (desde 1), tamaño y búsqueda
+     * @param filter estados y rangos de fechas
+     * @param currentUser usuario autenticado
+     * @return página de préstamos visibles para el usuario
+     */
     @Transactional(readOnly = true)
     public PageResponse<LoanListResponse> list(
             PaginationRequest pagination, LoanFilterRequest filter, CustomUserDetails currentUser) {
@@ -108,6 +139,12 @@ public class LoanService {
         return PageResponse.from(loans.map(loan -> LoanListResponse.from(loan, peopleByUserId, tolerance)));
     }
 
+    /**
+     * Combina las reglas generales con el límite que aplica al usuario.
+     *
+     * @param currentUser usuario autenticado
+     * @return reglas vigentes; sin límites para roles de gestión
+     */
     @Transactional(readOnly = true)
     public LoanRulesResponse rules(CustomUserDetails currentUser) {
         LoanRules rules = settingsService.loanRules();
@@ -117,6 +154,16 @@ public class LoanService {
         return LoanRulesResponse.from(rules, limit);
     }
 
+    /**
+     * Obtiene todos los préstamos filtrados para el reporte Excel.
+     *
+     * <p>Rechaza la exportación si el resultado supera {@code app.report.max-rows}
+     * ({@code REPORT_MAX_ROWS}) para no generar archivos que agoten la memoria.</p>
+     *
+     * @param search texto de búsqueda opcional
+     * @param filter estados y rangos de fechas
+     * @return préstamos a exportar
+     */
     @Transactional(readOnly = true)
     public List<LoanListResponse> listForExport(String search, LoanFilterRequest filter) {
         Duration tolerance = settingsService.tolerance();
@@ -136,6 +183,11 @@ public class LoanService {
                 .toList();
     }
 
+    /**
+     * Usuarios que pueden solicitar préstamos: activos y con perfil completo.
+     *
+     * @return opciones de solicitante
+     */
     @Transactional(readOnly = true)
     public List<SelectOption> requesterOptions() {
         return personRepository.findLoanRequesters().stream()
@@ -143,6 +195,12 @@ public class LoanService {
                 .toList();
     }
 
+    /**
+     * Equipos disponibles y no dañados para un nuevo préstamo, con un máximo de resultados.
+     *
+     * @param search texto de búsqueda opcional
+     * @return equipos prestables
+     */
     @Transactional(readOnly = true)
     public List<LoanEquipmentOption> equipmentOptions(String search) {
         Specification<Equipment> spec = EquipmentSpecifications.isLendable();
@@ -156,6 +214,11 @@ public class LoanService {
                 .toList();
     }
 
+    /**
+     * Kits con disponibilidad {@code AVAILABLE}.
+     *
+     * @return kits prestables
+     */
     @Transactional(readOnly = true)
     public List<LoanKitOption> kitOptions() {
         return kitRepository.findAll(KitConstants.DEFAULT_SORT).stream()
@@ -164,6 +227,15 @@ public class LoanService {
                 .toList();
     }
 
+    /**
+     * Registra un préstamo en estado {@code PENDING_PICKUP} y reserva sus equipos.
+     *
+     * <p>Si quien registra no es de gestión, el solicitante es él mismo aunque el cuerpo indique otro
+     * {@code requesterId} (protección contra IDOR). El solicitante debe estar activo y con perfil completo.</p>
+     *
+     * @param request equipos y/o kit, fechas programadas y observaciones
+     * @param currentUser usuario que registra
+     */
     @Transactional
     public void create(CreateLoanRequest request, CustomUserDetails currentUser) {
         if (request.equipmentIds().isEmpty() && request.kitId() == null) {
@@ -202,6 +274,14 @@ public class LoanService {
         log.info("Préstamo registrado: loanId={}, code={}, items={}", saved.getId(), saved.getCode(), equipments.size());
     }
 
+    /**
+     * Cancela un préstamo pendiente de recojo y libera sus equipos.
+     *
+     * <p>Un préstamo ajeno se trata como inexistente (404) para usuarios sin rol de gestión.</p>
+     *
+     * @param loanId préstamo a cancelar
+     * @param currentUser usuario autenticado
+     */
     @Transactional
     public void cancel(Long loanId, CustomUserDetails currentUser) {
         Loan loan = loanRepository.findById(loanId)
@@ -217,6 +297,14 @@ public class LoanService {
         log.info("Préstamo cancelado: loanId={}, code={}, by={}", loan.getId(), loan.getCode(), currentUser.getId());
     }
 
+    /**
+     * Registra la entrega: el préstamo pasa a {@code ACTIVE} y se guarda la condición de
+     * cada equipo. Falla si venció el plazo de recojo o si algún equipo está dañado.
+     *
+     * @param loanId préstamo pendiente
+     * @param request condición de entrega por equipo (por defecto, la condición actual)
+     * @param currentUser responsable de la entrega
+     */
     @Transactional
     public void registerPickup(Long loanId, RegisterPickupRequest request, CustomUserDetails currentUser) {
         Loan loan = loanRepository.findById(loanId)
@@ -246,6 +334,14 @@ public class LoanService {
         log.info("Recojo registrado: loanId={}, code={}, by={}", loan.getId(), loan.getCode(), currentUser.getId());
     }
 
+    /**
+     * Registra la devolución: el préstamo pasa a {@code RETURNED}, los equipos vuelven a
+     * estar disponibles y se marca como tardío si se excedió la tolerancia configurada.
+     *
+     * @param loanId préstamo en curso
+     * @param request condición de devolución por equipo (por defecto, la de entrega)
+     * @param currentUser responsable de la recepción
+     */
     @Transactional
     public void registerReturn(Long loanId, RegisterReturnRequest request, CustomUserDetails currentUser) {
         Loan loan = loanRepository.findById(loanId)
@@ -272,6 +368,12 @@ public class LoanService {
                 loan.getId(), loan.getCode(), loan.isReturnedLate(), currentUser.getId());
     }
 
+    /**
+     * Cancela los préstamos pendientes cuyo recojo programado venció hace más que el plazo
+     * de cancelación automática y libera sus equipos.
+     *
+     * @return cantidad de préstamos cancelados
+     */
     @Transactional
     public int cancelExpiredPickups() {
         Instant now = Instant.now();

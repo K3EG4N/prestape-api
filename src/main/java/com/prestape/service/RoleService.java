@@ -10,6 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.prestape.dto.response.RoleResponse;
 import com.prestape.repository.RoleRepository;
 
+/**
+ * Consulta del catálogo de roles.
+ */
 @Service
 public class RoleService {
 
@@ -19,6 +22,11 @@ public class RoleService {
         this.roleRepository = roleRepository;
     }
 
+    /**
+     * Lista los roles activos.
+     *
+     * @return roles
+     */
     @Transactional(readOnly = true)
     public List<RoleResponse> list() {
         return roleRepository.findAll().stream()
@@ -27,6 +35,11 @@ public class RoleService {
                 .toList();
     }
 
+    /**
+     * Roles como opciones para selectores.
+     *
+     * @return opciones de rol
+     */
     @Transactional(readOnly = true)
     public List<SelectOption> options() {
         return roleRepository.findAll()

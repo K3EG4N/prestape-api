@@ -29,6 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.prestape.util.TextUtils;
 import org.springframework.util.StringUtils;
 
+/**
+ * Kits: grupos de equipos que se prestan juntos. Un equipo sólo puede pertenecer a un kit.
+ */
 @Service
 public class KitService {
 
@@ -48,6 +51,13 @@ public class KitService {
         this.reportProperties = reportProperties;
     }
 
+    /**
+     * Lista kits paginados con sus equipos.
+     *
+     * @param pagination página (desde 1), tamaño y búsqueda
+     * @param filter disponibilidades
+     * @return página de kits
+     */
     @Transactional(readOnly = true)
     public PageResponse<KitListResponse> list(PaginationRequest pagination, KitFilterRequest filter) {
         return PageResponse.from(kitRepository
@@ -55,6 +65,16 @@ public class KitService {
                 .map(KitListResponse::from));
     }
 
+    /**
+     * Obtiene todos los kits filtrados para el reporte Excel.
+     *
+     * <p>Rechaza la exportación si el resultado supera {@code app.report.max-rows}
+     * ({@code REPORT_MAX_ROWS}) para no generar archivos que agoten la memoria.</p>
+     *
+     * @param search texto de búsqueda opcional
+     * @param filter disponibilidades
+     * @return kits a exportar
+     */
     @Transactional(readOnly = true)
     public List<KitListResponse> listForExport(String search, KitFilterRequest filter) {
         Specification<Kit> spec = buildSpecification(search, filter);
@@ -70,6 +90,11 @@ public class KitService {
                 .toList();
     }
 
+    /**
+     * Crea un kit con código autogenerado.
+     *
+     * @param request nombre y equipos; todos deben existir y no pertenecer a otro kit
+     */
     @Transactional
     public void create(CreateKitRequest request) {
         Kit kit = new Kit();
@@ -83,6 +108,12 @@ public class KitService {
         log.info("Kit creado: kitId={}, code={}", saved.getId(), saved.getCode());
     }
 
+    /**
+     * Actualiza el nombre y la composición de un kit.
+     *
+     * @param id kit a modificar
+     * @param request nuevos datos
+     */
     @Transactional
     public void update(Long id, UpdateKitRequest request) {
         Kit kit = findKit(id);
@@ -94,6 +125,11 @@ public class KitService {
         log.info("Kit actualizado: kitId={}", id);
     }
 
+    /**
+     * Elimina un kit; sus equipos se conservan como equipos sueltos.
+     *
+     * @param id kit a eliminar
+     */
     @Transactional
     public void delete(Long id) {
         Kit kit = findKit(id);

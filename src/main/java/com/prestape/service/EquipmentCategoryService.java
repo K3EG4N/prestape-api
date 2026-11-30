@@ -28,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.prestape.util.TextUtils;
 import org.springframework.util.StringUtils;
 
+/**
+ * Categorías de equipos. Los nombres son únicos y no se elimina una categoría en uso.
+ */
 @Service
 public class EquipmentCategoryService {
 
@@ -47,6 +50,12 @@ public class EquipmentCategoryService {
         this.reportProperties = reportProperties;
     }
 
+    /**
+     * Lista categorías paginadas con la cantidad de equipos de cada una.
+     *
+     * @param pagination página (desde 1), tamaño y búsqueda
+     * @return página de categorías
+     */
     @Transactional(readOnly = true)
     public PageResponse<EquipmentCategoryListResponse> list(PaginationRequest pagination) {
         Page<EquipmentCategory> categories = categoryRepository.findAll(
@@ -58,6 +67,15 @@ public class EquipmentCategoryService {
                 EquipmentCategoryListResponse.from(c, countByCategoryId.getOrDefault(c.getId(), 0L))));
     }
 
+    /**
+     * Obtiene todas las categorías filtradas para el reporte Excel.
+     *
+     * <p>Rechaza la exportación si el resultado supera {@code app.report.max-rows}
+     * ({@code REPORT_MAX_ROWS}) para no generar archivos que agoten la memoria.</p>
+     *
+     * @param search texto de búsqueda opcional
+     * @return categorías a exportar
+     */
     @Transactional(readOnly = true)
     public List<EquipmentCategoryListResponse> listForExport(String search) {
         Specification<EquipmentCategory> spec = buildSpecification(search);
@@ -76,6 +94,11 @@ public class EquipmentCategoryService {
                 .toList();
     }
 
+    /**
+     * Categorías como opciones para selectores.
+     *
+     * @return opciones ordenadas por nombre
+     */
     @Transactional(readOnly = true)
     public List<SelectOption> options() {
         return categoryRepository.findAll(CategoryConstants.DEFAULT_SORT).stream()
@@ -83,6 +106,12 @@ public class EquipmentCategoryService {
                 .toList();
     }
 
+    /**
+     * Actualiza una categoría validando que el nombre siga siendo único.
+     *
+     * @param id categoría a modificar
+     * @param request nuevos datos
+     */
     @Transactional
     public void create(CreateCategoryRequest request) {
         String name = request.name().trim();
@@ -113,6 +142,11 @@ public class EquipmentCategoryService {
         log.info("Categoría actualizada: categoryId={}", id);
     }
 
+    /**
+     * Elimina una categoría si no tiene equipos asociados.
+     *
+     * @param id categoría a eliminar
+     */
     @Transactional
     public void delete(Long id) {
         EquipmentCategory category = findCategory(id);

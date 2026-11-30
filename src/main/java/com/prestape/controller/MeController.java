@@ -19,6 +19,11 @@ import com.prestape.service.UserService;
 
 import jakarta.validation.Valid;
 
+/**
+ * Datos del usuario autenticado ({@code /api/me}).
+ *
+ * <p>Siempre opera sobre el usuario del token, nunca sobre un identificador recibido.</p>
+ */
 @RestController
 @RequestMapping("/api/me")
 public class MeController {
@@ -29,11 +34,24 @@ public class MeController {
         this.userService = userService;
     }
 
+    /**
+     * Devuelve la cuenta, roles y perfil del usuario autenticado.
+     *
+     * @param user usuario autenticado
+     * @return datos de la sesión actual
+     */
     @GetMapping
     public ApiResponse<MeResponse> me(@AuthenticationPrincipal CustomUserDetails user) {
         return ApiResponse.ok(userService.getMe(user.getId()));
     }
 
+    /**
+     * Completa los datos personales obligatorios tras el registro. Hasta hacerlo,
+     * {@link com.prestape.security.IncompleteProfileFilter} bloquea el resto de la API.
+     *
+     * @param user usuario autenticado
+     * @param request DNI, nombres, apellidos y celular
+     */
     @PostMapping("/profile")
     public ApiResponse<Void> completeProfile(@AuthenticationPrincipal CustomUserDetails user,
                                              @Valid @RequestBody CreatePersonRequest request) {

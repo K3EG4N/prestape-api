@@ -40,6 +40,11 @@ import com.prestape.repository.RoleRepository;
 import com.prestape.repository.SystemSettingsRepository;
 import com.prestape.repository.UserRepository;
 
+/**
+ * Configuración operativa: reglas de préstamo, horario de atención y límites por rol.
+ *
+ * <p>Es la fuente de las reglas que aplica {@link LoanService}.</p>
+ */
 @Service
 public class SettingsService {
     private static final Logger log = LoggerFactory.getLogger(SettingsService.class);
@@ -69,6 +74,11 @@ public class SettingsService {
         this.appProperties = appProperties;
     }
 
+    /**
+     * Reglas vigentes de préstamo (anticipación, duración, tolerancia, cancelación automática y horario).
+     *
+     * @return reglas de préstamo
+     */
     @Transactional(readOnly = true)
     public LoanRules loanRules() {
         SystemSettings settings = findSettings();
@@ -81,11 +91,23 @@ public class SettingsService {
                 appProperties.timezone());
     }
 
+    /**
+     * Tolerancia tras la hora de devolución antes de considerar el préstamo tardío.
+     *
+     * @return tolerancia configurada
+     */
     @Transactional(readOnly = true)
     public Duration tolerance() {
         return Duration.ofMinutes(findSettings().getToleranceMinutes());
     }
 
+    /**
+     * Calcula el límite de préstamo de un usuario. Si tiene varios roles se aplica el más
+     * permisivo; si un rol no tiene límite configurado se usan los valores por defecto.
+     *
+     * @param user solicitante
+     * @return límite aplicable, o vacío para {@code ADMIN} y {@code SUPERVISOR} (sin límites)
+     */
     @Transactional(readOnly = true)
     public Optional<LoanLimit> limitFor(User user) {
         boolean unlimited = user.getRoles().stream()
@@ -107,6 +129,11 @@ public class SettingsService {
                         .orElse(SettingsConstants.DEFAULT_MAX_ACTIVE_LOANS)));
     }
 
+    /**
+     * Devuelve la configuración completa para el panel de administración.
+     *
+     * @return reglas, horario y límites por rol
+     */
     @Transactional(readOnly = true)
     public SettingsResponse get() {
         SystemSettings settings = findSettings();
@@ -132,6 +159,13 @@ public class SettingsService {
                 displayName(settings.getUpdatedBy()));
     }
 
+    /**
+     * Reemplaza la configuración validando que el horario cubra cada día una sola vez,
+     * que se atienda al menos un día y que no se asignen límites a roles sin límite.
+     *
+     * @param request nueva configuración
+     * @param currentUser responsable del cambio
+     */
     @Transactional
     public void update(UpdateSettingsRequest request, CustomUserDetails currentUser) {
         validateBusinessDays(request.businessHours());
