@@ -1,0 +1,14 @@
+# /etc/cron.d/prestape-backup  (servidor propio; instalar con permisos 644, dueño root)
+# Política: respaldo diario a las 02:00 con retención de 30 días y prueba de restauración mensual.
+# Las horas usan la zona del servidor: configurarla con  timedatectl set-timezone America/Lima
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Respaldo diario (pg_dump + verificación + SHA-256 + retención)
+0 2 * * *   prestape  /opt/prestape-api/scripts/backup-db.sh /etc/prestape-api/backup.env >> /var/log/prestape/backup.log 2>&1
+
+# Prueba de restauración el día 1 de cada mes, a las 04:00, sobre una base de prueba vacía que se recrea
+0 4 1 * *   prestape  dropdb --if-exists prestape_restore_test && createdb prestape_restore_test && /opt/prestape-api/scripts/restore-db.sh "$(ls -1t /var/backups/prestape/prestape-*.dump* | grep -v '\.sha256$' | head -n1)" /etc/prestape-api/backup.env >> /var/log/prestape/restore-test.log 2>&1
+
+# Limpieza de logs comprimidos de la aplicación
+0 3 * * 0   prestape  find /opt/prestape-api/logs -name '*.log.gz' -mtime +30 -delete

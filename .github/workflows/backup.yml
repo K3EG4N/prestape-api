@@ -1,0 +1,79 @@
+name: Respaldo de la base de datos
+
+# Respaldo diario fuera del servidor: pg_dump de producción, cifrado con AES-256, verificado
+# restaurándolo en un PostgreSQL vacío y guardado como artefacto de GitHub durante 30 días.
+#
+# Secretos requeridos (Settings → Secrets and variables → Actions):
+#   BACKUP_DB_URL, BACKUP_DB_USER, BACKUP_DB_PASSWORD  conexión de sólo lectura a producción
+#   BACKUP_PASSPHRASE                                  clave de cifrado (guardar también fuera de GitHub)
+# Variable opcional: PG_CLIENT_VERSION (por defecto 17; debe ser >= a la versión del servidor).
+
+on:
+  schedule:
+    - cron: '0 7 * * *'   # 02:00 en Lima (UTC-5)
+  workflow_dispatch:
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Respaldo y prueba de restauración
+    runs-on: ubuntu-latest
+    env:
+      PG_CLIENT_VERSION: ${{ vars.PG_CLIENT_VERSION || '17' }}
+      BACKUP_DIR: ${{ github.workspace }}/backups
+      BACKUP_RETENTION_DAYS: '30'
+    services:
+      restore:
+        image: postgres:17
+        env:
+          POSTGRES_DB: prestape_restore_test
+          POSTGRES_USER: restore
+          POSTGRES_PASSWORD: restore
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U restore" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar cliente de PostgreSQL ${{ env.PG_CLIENT_VERSION }}
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y --no-install-recommends "postgresql-client-${PG_CLIENT_VERSION}"
+          echo "/usr/lib/postgresql/${PG_CLIENT_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Respaldo cifrado
+        id: backup
+        env:
+          DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          DB_USER: ${{ secrets.BACKUP_DB_USER }}
+          DB_PASSWORD: ${{ secrets.BACKUP_DB_PASSWORD }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          file="$(bash scripts/backup-db.sh | tail -n1)"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "name=$(basename "$file" .dump.enc)" >> "$GITHUB_OUTPUT"
+
+      - name: Prueba de restauración en base vacía
+        env:
+          RESTORE_DB_URL: postgresql://localhost:5432/prestape_restore_test
+          RESTORE_DB_USER: restore
+          RESTORE_DB_PASSWORD: restore
+          DB_URL: ${{ secrets.BACKUP_DB_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash scripts/restore-db.sh "${{ steps.backup.outputs.file }}"
+
+      - name: Guardar respaldo (30 días)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.backup.outputs.name }}
+          path: |
+            ${{ steps.backup.outputs.file }}
+            ${{ steps.backup.outputs.file }}.sha256
+          retention-days: 30
+          if-no-files-found: error
